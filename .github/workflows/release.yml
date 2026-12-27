@@ -1,0 +1,133 @@
+name: Bump and Release DIMIS
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão SemVer (ex.: 0.99.1)"
+        required: true
+        default: "0.99.1"
+      build_number:
+        description: "Build code inteiro (ex.: 2)"
+        required: true
+        default: "2"
+      tipo_versao:
+        description: "Rótulo no menu Sobre (ex.: Teste, RC, Final)"
+        required: true
+        default: "Teste"
+      prerelease:
+        description: "Marcar como pré-lançamento no GitHub Releases"
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Atualizar pubspec.yaml, dimis_setup.iss e app_version.dart
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}"
+          $build = "${{ inputs.build_number }}"
+          $tipo = "${{ inputs.tipo_versao }}"
+
+          if ($ver -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            throw "Versão inválida: '$ver'. Use formato SemVer como 0.99.1."
+          }
+
+          # 1. pubspec.yaml
+          $pubspec = Get-Content .\pubspec.yaml -Raw
+          $pubspec = [regex]::Replace(
+            $pubspec,
+            '(?m)^version:\s*.+$',
+            "version: $ver+$build"
+          )
+          Set-Content .\pubspec.yaml -Value $pubspec -NoNewline
+
+          # 2. installer/dimis_setup.iss (mantendo OutputDir=..\dist\windows)
+          $issPath = ".\installer\dimis_setup.iss"
+          $iss = Get-Content $issPath -Raw
+          $iss = [regex]::Replace(
+            $iss,
+            '(?m)^#define MyAppVersion\s+".+"$',
+            "#define MyAppVersion `"$ver`""
+          )
+          Set-Content $issPath -Value $iss -NoNewline
+
+          # 3. lib/generated/app_version.dart (usado pelo SobreTab)
+          New-Item -ItemType Directory -Force -Path .\lib\generated | Out-Null
+          @"
+          // Gerado automaticamente pelo GitHub Actions a partir do release.
+          const String kAppVersion = '$ver';
+          const String kAppBuildNumber = '$build';
+          const String kAppFullVersion = '$ver+$build';
+          const String kAppReleaseType = '$tipo';
+          "@ | Set-Content .\lib\generated\app_version.dart -NoNewline
+
+      - name: Validar código e testes
+        shell: pwsh
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Build Windows Release
+        shell: pwsh
+        run: flutter build windows --release
+
+      - name: Instalar Inno Setup e gerar instalador em dist\windows
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          $iscc = "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $iscc = "$env:ProgramFiles(x86)\Inno Setup 7\ISCC.exe"
+          }
+          if (-not (Test-Path $iscc)) {
+            throw "ISCC.exe não encontrado."
+          }
+          & $iscc ".\installer\dimis_setup.iss"
+
+      - name: Commit da versão e push da tag
+        shell: pwsh
+        run: |
+          $ver = "${{ inputs.version }}"
+          $tag = "v$ver"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add .\pubspec.yaml .\installer\dimis_setup.iss .\lib\generated\app_version.dart
+          if (git status --porcelain) {
+            git commit -m "chore(release): bump version to $ver+${{ inputs.build_number }}"
+            git push origin HEAD:main
+          }
+
+          if (-not (git rev-parse -q --verify "refs/tags/$tag")) {
+            git tag -a "$tag" -m "DIMIS $tag"
+            git push origin "$tag"
+          }
+
+      - name: Publicar GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v${{ inputs.version }}
+          name: DIMIS v${{ inputs.version }}
+          prerelease: ${{ inputs.prerelease }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/windows/DIMIS-Setup-${{ inputs.version }}-x64.exe

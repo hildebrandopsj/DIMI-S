@@ -19,18 +19,21 @@ class SecaoPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Converte dimensões para metros
     final bw = max(bwCm, 1.0) / 100.0;
     final h = max(hCm, 1.0) / 100.0;
     final bf = max(bfCm, bwCm) / 100.0;
     final hf = min(max(hfCm, 0.0), hCm) / 100.0;
 
-    // Define faixa de visualização em metros
-    final maxLargura = geometria == TipoGeometria.secaoT ? bf : bw;
+    final isT = geometria == TipoGeometria.secaoT;
+    final isTInvertido = geometria == TipoGeometria.secaoTInvertido;
+    final isI = geometria == TipoGeometria.secaoI;
+
+    final usaAbasLargura = isT || isTInvertido || isI;
+    final maxLargura = usaAbasLargura ? max(bw, bf) : bw;
     final xLimit = max(2.0, (maxLargura * 0.75).ceilToDouble());
     final yLimit = max(1.5, ((h * 0.75) * 2).ceilToDouble() / 2.0);
 
-    final padding = const EdgeInsets.all(20);
+    const padding = EdgeInsets.all(20);
     final plotRect = Rect.fromLTRB(
       padding.left,
       padding.top,
@@ -38,7 +41,6 @@ class SecaoPainter extends CustomPainter {
       size.height - padding.bottom,
     );
 
-    // Mantém proporção 1:1 entre X e Y
     final scaleX = plotRect.width / (2 * xLimit);
     final scaleY = plotRect.height / (2 * yLimit);
     final scale = min(scaleX, scaleY);
@@ -50,17 +52,15 @@ class SecaoPainter extends CustomPainter {
       );
     }
 
-    // Recorta na área do gráfico
     canvas.save();
     canvas.clipRect(plotRect);
 
-    // Fundo branco e grade
     canvas.drawRect(plotRect, Paint()..color = Colors.white);
     final gridPaint = Paint()
       ..color = Colors.grey.shade300
       ..strokeWidth = 0.8;
 
-    final passo = 0.5;
+    const passo = 0.5;
     for (double x = -xLimit; x <= xLimit; x += passo) {
       canvas.drawLine(toCanvas(x, -yLimit), toCanvas(x, yLimit), gridPaint);
     }
@@ -68,42 +68,89 @@ class SecaoPainter extends CustomPainter {
       canvas.drawLine(toCanvas(-xLimit, y), toCanvas(xLimit, y), gridPaint);
     }
 
-    // Eixos X e Y
     final axisPaint = Paint()
       ..color = Colors.black87
       ..strokeWidth = 1.4;
     canvas.drawLine(toCanvas(-xLimit, 0), toCanvas(xLimit, 0), axisPaint);
     canvas.drawLine(toCanvas(0, -yLimit), toCanvas(0, yLimit), axisPaint);
 
-    // Desenho da seção em azul (centralizada na origem)
     final sectionPaint = Paint()
       ..color = Colors.blue.shade700
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
 
-    final path = Path();
-    if (geometria == TipoGeometria.secaoT && bf > bw && hf > 0 && hf < h) {
-      final yTop = h / 2.0;
-      final yBase = -h / 2.0;
-      final yMesa = yTop - hf;
+    final fillPaint = Paint()
+      ..color = Colors.blue.shade700.withValues(alpha: 0.08)
+      ..style = PaintingStyle.fill;
 
-      path.moveTo(toCanvas(-bf / 2, yTop).dx, toCanvas(-bf / 2, yTop).dy);
-      path.lineTo(toCanvas(bf / 2, yTop).dx, toCanvas(bf / 2, yTop).dy);
-      path.lineTo(toCanvas(bf / 2, yMesa).dx, toCanvas(bf / 2, yMesa).dy);
-      path.lineTo(toCanvas(bw / 2, yMesa).dx, toCanvas(bw / 2, yMesa).dy);
-      path.lineTo(toCanvas(bw / 2, yBase).dx, toCanvas(bw / 2, yBase).dy);
-      path.lineTo(toCanvas(-bw / 2, yBase).dx, toCanvas(-bw / 2, yBase).dy);
-      path.lineTo(toCanvas(-bw / 2, yMesa).dx, toCanvas(-bw / 2, yMesa).dy);
-      path.lineTo(toCanvas(-bf / 2, yMesa).dx, toCanvas(-bf / 2, yMesa).dy);
+    final yTop = h / 2.0;
+    final yBase = -h / 2.0;
+    final temMesaValida = bf > bw && hf > 0 && hf < h;
+
+    final path = Path();
+    if (isT && temMesaValida) {
+      final yMesa = yTop - hf;
+      final pts = [
+        toCanvas(-bf / 2, yTop),
+        toCanvas(bf / 2, yTop),
+        toCanvas(bf / 2, yMesa),
+        toCanvas(bw / 2, yMesa),
+        toCanvas(bw / 2, yBase),
+        toCanvas(-bw / 2, yBase),
+        toCanvas(-bw / 2, yMesa),
+        toCanvas(-bf / 2, yMesa),
+      ];
+      path.moveTo(pts.first.dx, pts.first.dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      path.close();
+    } else if (isTInvertido && temMesaValida) {
+      final yMesaTopo = yBase + hf;
+      final pts = [
+        toCanvas(-bw / 2, yTop),
+        toCanvas(bw / 2, yTop),
+        toCanvas(bw / 2, yMesaTopo),
+        toCanvas(bf / 2, yMesaTopo),
+        toCanvas(bf / 2, yBase),
+        toCanvas(-bf / 2, yBase),
+        toCanvas(-bf / 2, yMesaTopo),
+        toCanvas(-bw / 2, yMesaTopo),
+      ];
+      path.moveTo(pts.first.dx, pts.first.dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      path.close();
+    } else if (isI && temMesaValida && (2 * hf) < h) {
+      final yMesaSuperior = yTop - hf;
+      final yMesaInferior = yBase + hf;
+      final pts = [
+        toCanvas(-bf / 2, yTop),
+        toCanvas(bf / 2, yTop),
+        toCanvas(bf / 2, yMesaSuperior),
+        toCanvas(bw / 2, yMesaSuperior),
+        toCanvas(bw / 2, yMesaInferior),
+        toCanvas(bf / 2, yMesaInferior),
+        toCanvas(bf / 2, yBase),
+        toCanvas(-bf / 2, yBase),
+        toCanvas(-bf / 2, yMesaInferior),
+        toCanvas(-bw / 2, yMesaInferior),
+        toCanvas(-bw / 2, yMesaSuperior),
+        toCanvas(-bf / 2, yMesaSuperior),
+      ];
+      path.moveTo(pts.first.dx, pts.first.dy);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
       path.close();
     } else {
-      final topLeft = toCanvas(-bw / 2, h / 2);
-      final bottomRight = toCanvas(bw / 2, -h / 2);
-      path.addRect(Rect.fromPoints(topLeft, bottomRight));
+      path.addRect(Rect.fromPoints(toCanvas(-bw / 2, yTop), toCanvas(bw / 2, yBase)));
     }
+
+    canvas.drawPath(path, fillPaint);
     canvas.drawPath(path, sectionPaint);
 
-    // Rótulos numéricos dos eixos
     _desenharTexto(canvas, 'x', toCanvas(xLimit - 0.15, -0.05), bold: true);
     _desenharTexto(canvas, 'y', toCanvas(0.08, yLimit - 0.05), bold: true);
 
@@ -129,7 +176,6 @@ class SecaoPainter extends CustomPainter {
 
     canvas.restore();
 
-    // Borda externa do gráfico
     canvas.drawRect(
       plotRect,
       Paint()

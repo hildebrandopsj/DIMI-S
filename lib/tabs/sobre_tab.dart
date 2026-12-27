@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../generated/app_version.dart';
 import '../state/projeto_controller.dart';
 
 class SobreTab extends StatefulWidget {
@@ -17,7 +18,6 @@ class SobreTab extends StatefulWidget {
 class _SobreTabState extends State<SobreTab> with AutomaticKeepAliveClientMixin {
   static const String _autorNome = 'Eng. Hildebrando Pereira dos Santos Junior';
   static const String _autorEmail = 'engenharia@pereirasantos.eng.br';
-  static const String _versao = '0.99.0';
   static const String _tipoVersao = 'Teste';
   static const String _licencaUrl =
       'https://github.com/hildebrandopsj/DIMI-S/blob/main/LICENSE';
@@ -57,7 +57,7 @@ class _SobreTabState extends State<SobreTab> with AutomaticKeepAliveClientMixin 
             onTap: () => _copiarTexto(context, 'E-mail', _autorEmail),
           ),
           const SizedBox(height: 6),
-          _linhaCampo('Versão:', _versao),
+          _linhaCampo('Versão:', kAppFullVersion),
           _linhaCampo('Tipo de Versão:', _tipoVersao),
         ]),
         _secao('LICENÇA DE USO MIT', [
