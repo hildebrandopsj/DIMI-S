@@ -46,3 +46,5 @@ app.*.map.json
 
 # Local distribution outputs
 dist/
+installer/
+scripts/

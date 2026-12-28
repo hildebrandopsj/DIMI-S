@@ -33,11 +33,11 @@ class ResultadosFlexao {
   final String verificacao;
 
   // Deformações e tensões nas armaduras
-  final double epsS1d; // adimensional (mm/mm)
-  final double epsS2d;
+  final double epsS1d; // Face inferior (mm/mm)
+  final double epsS2d; // Face superior (mm/mm)
   final bool erroDeformacao;
-  final double sigmaS1dMPa;
-  final double sigmaS2dMPa;
+  final double sigmaS1dMPa; // Face inferior (MPa)
+  final double sigmaS2dMPa; // Face superior (MPa)
   final double alpha1;
   final double alpha2;
   final double rho1;
@@ -45,12 +45,15 @@ class ResultadosFlexao {
 
   // Armaduras (cm²)
   final String tipoArmacao;
-  final double as1;
-  final double as2;
+  final double as1; // Face inferior (calculada)
+  final double as2; // Face superior (calculada)
+  final double as1Efetivo; // Face inferior (com critério de armadura mínima)
+  final double as2Efetivo; // Face superior (com critério de armadura mínima)
   final double asMin;
   final double asMinRho;
   final double rhoMinCalc; // As,min / Ac
   final double asMax;
+  final bool alertaAsMax;
   final double asPele;
 
   const ResultadosFlexao({
@@ -93,10 +96,13 @@ class ResultadosFlexao {
     required this.tipoArmacao,
     required this.as1,
     required this.as2,
+    required this.as1Efetivo,
+    required this.as2Efetivo,
     required this.asMin,
     required this.asMinRho,
     required this.rhoMinCalc,
     required this.asMax,
+    required this.alertaAsMax,
     required this.asPele,
   });
 }
@@ -132,18 +138,15 @@ class FlexaoService {
     if (eps > 0) {
       return (eps.abs() * esMPa > fydMPa) ? fydMPa : eps * esMPa;
     } else {
-      // Mantém sinal negativo na tração
       return (eps.abs() * esMPa > fydMPa) ? -fydMPa : eps * esMPa;
     }
   }
 
   static ResultadosFlexao calcular({
-    // Entradas da aba Flexão
     required double delta,
     required double nsdKN,
     required double msdKNm,
     required bool considerarArmMinPilar,
-    // Entradas da aba Materiais
     required int fck,
     required double fcdMPa,
     required double fctkSupMPa,
@@ -152,13 +155,12 @@ class FlexaoService {
     required double alphaC,
     required double etaC,
     required double lambda,
-    required double epsC2PorMil, // ex.: 2.0
-    required double epsCuPorMil, // ex.: 3.5
-    required double epsYdPorMil, // ex.: -2.0704
-    required double rhoMinPorCento, // ex.: 0.164
-    // Entradas da aba Seção
-    required String tipoElemento, // "Viga", "Laje"
-    required String geo, // "Seção Tê", "Seção I", "Seção Tê Invertido", "Seção Retangular"
+    required double epsC2PorMil,
+    required double epsCuPorMil,
+    required double epsYdPorMil,
+    required double rhoMinPorCento,
+    required String tipoElemento,
+    required String geo,
     required double bwCm,
     required double bfCm,
     required double hCm,
@@ -172,7 +174,6 @@ class FlexaoService {
     required double w0SupCm3,
     required double w0InfCm3,
   }) {
-    // 1. Limite de ductilidade βlim
     final double betaLimDuct;
     if (fck <= 50) {
       betaLimDuct = delta < 0.75 ? 0.25 : 0.8 * delta - 0.35;
@@ -180,8 +181,8 @@ class FlexaoService {
       betaLimDuct = delta < 0.75 ? 0.15 : 0.8 * delta - 0.45;
     }
 
-    // 2. Esforços e excentricidade
     final bool momentoNegativo = msdKNm < 0;
+    final bool espelharFaces = momentoNegativo;
     final msdAbsKNm = msdKNm.abs();
     final msdKNcm = msdAbsKNm * 100.0;
     final eCm = nsdKN == 0 ? 0.0 : msdKNcm / nsdKN;
@@ -202,10 +203,17 @@ class FlexaoService {
             ? ycgCm
             : (isTeInvMesaComprimida ? (hCm - ycgCm) : ycgRCm));
 
-    final d1 = hCm - dCm;
-    final d2 = dLinhaCm;
+    final dInf = (hCm - dCm).clamp(0.0, hCm);
+    final dSup = dLinhaCm.clamp(0.0, hCm);
 
-    // 3. Parâmetros adimensionais
+    final d1 = dInf;
+    final d2 = dSup;
+
+    final dTracaoCalc = espelharFaces ? dSup : dInf;
+    final dCompressaoCalc = espelharFaces ? dInf : dSup;
+    final dUtilCalc = espelharFaces ? (hCm - dSup).clamp(0.0, hCm) : dCm;
+    final ycgCalc = espelharFaces ? (hCm - ycgEfetivo) : ycgEfetivo;
+
     final fcdKNcm2 = fcdMPa / 10.0;
     final fydKNcm2 = fydMPa / 10.0;
     final fctkSupKNcm2 = fctkSupMPa / 10.0;
@@ -217,16 +225,22 @@ class FlexaoService {
     final betaF = hCm > 0 ? hfCm / hCm : 0.0;
     final betaW = bwCm > 0 ? bfCm / bwCm : 1.0;
 
-    final e1Cm = ycgEfetivo - (hCm - dCm);
-    final e2Cm = hCm - ycgEfetivo - dLinhaCm;
+    final e1Cm = ycgEfetivo - d1;
+    final e2Cm = (hCm - ycgEfetivo) - d2;
 
     final betaE1 = hCm > 0 ? e1Cm / hCm : 0.0;
     final betaE2 = hCm > 0 ? e2Cm / hCm : 0.0;
     final delta1 = hCm > 0 ? d1 / hCm : 0.0;
     final delta2 = hCm > 0 ? d2 / hCm : 0.0;
 
-    // 4. Limites de linha neutra e domínios
-    final betaXLim = hCm > 0 ? betaLimDuct * (dCm / hCm) : 0.0;
+    final e1Calc = ycgCalc - dTracaoCalc;
+    final e2Calc = (hCm - ycgCalc) - dCompressaoCalc;
+    final betaE1Calc = hCm > 0 ? e1Calc / hCm : 0.0;
+    final betaE2Calc = hCm > 0 ? e2Calc / hCm : 0.0;
+    final delta1Calc = hCm > 0 ? dTracaoCalc / hCm : 0.0;
+    final delta2Calc = hCm > 0 ? dCompressaoCalc / hCm : 0.0;
+
+    final betaXLim = hCm > 0 ? betaLimDuct * (dUtilCalc / hCm) : 0.0;
     final betaYLim = _round(betaXLim * lambda, 3);
     final yLimCm = betaYLim * hCm;
 
@@ -234,10 +248,9 @@ class FlexaoService {
     final epsCu = epsCuPorMil / 1000.0;
     final epsYdAbs = (epsYdPorMil / 1000.0).abs();
 
-    final beta23 = hCm > 0 ? (epsCu / (epsCu + 0.01)) * (dCm / hCm) : 0.0;
-    final beta34 = hCm > 0 ? (epsCu / (epsCu + epsYdAbs)) * (dCm / hCm) : 0.0;
+    final beta23 = hCm > 0 ? (epsCu / (epsCu + 0.01)) * (dUtilCalc / hCm) : 0.0;
+    final beta34 = hCm > 0 ? (epsCu / (epsCu + epsYdAbs)) * (dUtilCalc / hCm) : 0.0;
 
-    // 5. Funções β(y) e β'(y)
     final String sc;
     if (isSecaoI) {
       sc = 'Seção I';
@@ -301,21 +314,19 @@ class FlexaoService {
       }
     }
 
-    // 6. Limites entre as zonas
     final betaFuncLim = betaFn(yLimCm);
     final betaLinhaLim = betaLinhaFn(yLimCm);
 
-    final muAB = betaE2 * nu + delta2 - betaLinhaFn(hCm);
-    final muBC = betaE2 * nu + betaFuncLim * delta2 - betaLinhaLim;
-    final muCD = -betaE1 * nu + betaFuncLim * (1.0 - delta1) - betaLinhaLim;
-    final muB = betaFuncLim * (betaE2 + delta2) - betaLinhaLim;
-    final muDE = -betaE1 * nu;
+    final muAB = betaE2Calc * nu + delta2Calc - betaLinhaFn(hCm);
+    final muBC = betaE2Calc * nu + betaFuncLim * delta2Calc - betaLinhaLim;
+    final muCD = -betaE1Calc * nu + betaFuncLim * (1.0 - delta1Calc) - betaLinhaLim;
+    final muB = betaFuncLim * (betaE2Calc + delta2Calc) - betaLinhaLim;
+    final muDE = -betaE1Calc * nu;
 
     final yBO = _bissecao(betaFn, 0.0, hCm, nu);
-    final muBO = nu * (betaE2 + delta2) - betaLinhaFn(yBO);
+    final muBO = nu * (betaE2Calc + delta2Calc) - betaLinhaFn(yBO);
     final muDO = muBO;
 
-    // 7. Determinação da zona
     final String zona;
     if (nu < 0) {
       if (mu >= muCD) {
@@ -357,14 +368,13 @@ class FlexaoService {
       }
     }
 
-    // 8. Cálculo da linha neutra (y e x) por bisseção
     double yCm = 0.0;
     if (zona == 'A') {
       yCm = hCm;
     } else if (zona == 'B') {
-      final alvo = betaE2 * nu - mu;
+      final alvo = betaE2Calc * nu - mu;
       yCm = _bissecao(
-        (y) => betaLinhaFn(y) - betaFn(y) * delta2,
+        (y) => betaLinhaFn(y) - betaFn(y) * delta2Calc,
         yLimCm.clamp(0.0, hCm),
         hCm,
         alvo,
@@ -372,9 +382,9 @@ class FlexaoService {
     } else if (zona == 'C') {
       yCm = yLimCm;
     } else if (zona == 'D') {
-      final alvo = betaE1 * nu + mu;
+      final alvo = betaE1Calc * nu + mu;
       yCm = _bissecao(
-        (y) => betaFn(y) * (1.0 - delta1) - betaLinhaFn(y),
+        (y) => betaFn(y) * (1.0 - delta1Calc) - betaLinhaFn(y),
         0.0,
         yLimCm.clamp(0.0, hCm),
         alvo,
@@ -387,73 +397,102 @@ class FlexaoService {
     final betaX = betaXFn(xCm);
     final betaY = betaYFn(yCm);
 
-    // 9. Deformação nas armaduras (εs1d e εs2d)
-    double epsS1d = 0.0;
-    double epsS2d = 0.0;
+    double eps1Calc = 0.0;
+    double eps2Calc = 0.0;
     bool erroDeformacao = false;
 
     if (zona == 'A') {
-      epsS1d = epsC2;
-      epsS2d = epsC2;
+      eps1Calc = epsC2;
+      eps2Calc = epsC2;
     } else if (zona == 'B') {
       if (betaX > 1.0) {
-        epsS2d = epsC2 * (betaX - delta2) / (betaX - ((epsCu - epsC2) / epsCu));
-        epsS1d = 0.0;
+        eps1Calc = epsC2 * (betaX - delta1Calc) / (betaX - ((epsCu - epsC2) / epsCu));
+        eps2Calc = epsC2;
       } else if (betaY >= betaYLim && betaY <= lambda) {
-        epsS2d = betaX != 0 ? epsCu * (betaX - delta2) / betaX : 0.0;
-        epsS1d = 0.0;
+        eps1Calc = betaX != 0 ? epsCu * (betaX - (1.0 - delta1Calc)) / betaX : 0.0;
+        eps2Calc = betaX != 0 ? epsCu * (betaX - delta2Calc) / betaX : 0.0;
       } else {
         erroDeformacao = true;
       }
     } else if (zona == 'C') {
-      epsS2d = betaX != 0 ? epsCu * (betaX - delta2) / betaX : 0.0;
-      epsS1d = betaX != 0 ? epsCu * (betaX - 1.0 + delta1) / betaX : 0.0;
+      eps2Calc = betaX != 0 ? epsCu * (betaX - delta2Calc) / betaX : 0.0;
+      eps1Calc = betaX != 0 ? epsCu * (betaX - (1.0 - delta1Calc)) / betaX : 0.0;
     } else if (zona == 'D') {
       if (betaX >= beta23 && betaX <= betaXLim) {
-        epsS2d = 0.0;
-        epsS1d = betaX != 0 ? epsCu * (betaX - 1.0 + delta1) / betaX : 0.0;
+        eps2Calc = betaX != 0 ? epsCu * (betaX - delta2Calc) / betaX : 0.0;
+        eps1Calc = betaX != 0 ? epsCu * (betaX - (1.0 - delta1Calc)) / betaX : 0.0;
       } else if (betaX >= 0 && betaX <= beta23) {
-        epsS2d = 0.0;
-        epsS1d = -0.01; // -10‰
+        eps2Calc = 0.0;
+        eps1Calc = -0.01;
       } else {
         erroDeformacao = true;
       }
     } else if (zona == 'E') {
-      epsS2d = -0.01; // -10‰
-      epsS1d = -0.01; // -10‰
+      eps2Calc = -0.01;
+      eps1Calc = -0.01;
     }
 
-    // 10. Tensões nas armaduras e taxas ρ1, ρ2
-    final sigmaS1dMPa = _calcularSigmaS(epsS1d, esMPa, fydMPa);
-    final sigmaS2dMPa = _calcularSigmaS(epsS2d, esMPa, fydMPa);
+    final sigma1CalcMPa = _calcularSigmaS(eps1Calc, esMPa, fydMPa);
+    final sigma2CalcMPa = _calcularSigmaS(eps2Calc, esMPa, fydMPa);
     final sigmaCdMPa = alphaC * etaC * fcdMPa;
 
-    final alpha1 = sigmaCdMPa > 0 ? sigmaS1dMPa / sigmaCdMPa : 0.0;
-    final alpha2 = sigmaCdMPa > 0 ? sigmaS2dMPa / sigmaCdMPa : 0.0;
+    final alpha1Calc = sigmaCdMPa > 0 ? sigma1CalcMPa / sigmaCdMPa : 0.0;
+    final alpha2Calc = sigmaCdMPa > 0 ? sigma2CalcMPa / sigmaCdMPa : 0.0;
 
-    final denomRho = betaE2 + betaE1;
-    final rho1 = (alpha1 == 0 || denomRho == 0)
+    final alpha1Eq = alpha1Calc.abs();
+    final alpha2Eq = alpha2Calc.abs();
+
+    final denomRho = betaE2Calc + betaE1Calc;
+    final numRho1 =
+        (betaE2Calc * nu - mu - betaLinhaFn(yCm) + betaFn(yCm) * (1.0 - delta1Calc)).abs();
+    final numRho2 =
+        (betaE1Calc * nu + mu + betaLinhaFn(yCm) - betaFn(yCm) * delta2Calc).abs();
+
+    final rho1Calc = (alpha1Eq == 0 || denomRho == 0)
         ? 0.0
-        : (betaE2 * nu - mu - betaLinhaFn(yCm) + betaFn(yCm) * delta2) /
-            (alpha1 * denomRho);
+        : numRho1 / (alpha1Eq * denomRho);
 
-    final rho2 = (alpha2 == 0 || denomRho == 0)
+    final rho2Calc = (alpha2Eq == 0 || denomRho == 0)
         ? 0.0
-        : (betaE1 * nu + mu + betaLinhaFn(yCm) - betaFn(yCm) * (1.0 - delta1)) /
-            (alpha2 * denomRho);
+        : numRho2 / (alpha2Eq * denomRho);
 
-    final as1 = acFcn * rho1;
-    final as2 = acFcn * rho2;
-    final tipoArmacao = as2 > 1e-4 ? 'Armadura Dupla' : 'Armadura Simples';
+    final epsS1d = espelharFaces ? eps2Calc : eps1Calc;
+    final epsS2d = espelharFaces ? eps1Calc : eps2Calc;
+    final sigmaS1dMPa = espelharFaces ? sigma2CalcMPa : sigma1CalcMPa;
+    final sigmaS2dMPa = espelharFaces ? sigma1CalcMPa : sigma2CalcMPa;
+    final alpha1 = espelharFaces ? alpha2Calc : alpha1Calc;
+    final alpha2 = espelharFaces ? alpha1Calc : alpha2Calc;
+    final rho1 = espelharFaces ? rho2Calc : rho1Calc;
+    final rho2 = espelharFaces ? rho1Calc : rho2Calc;
 
-    // 11. Função x(M#, b#) para momento mínimo
+    double as1Calc = acFcn * rho1;
+    double as2Calc = acFcn * rho2;
+
+    // Equilíbrio direto para flexão simples (nsdKN == 0) quando rho1/rho2 colapsam
+    if (nsdKN == 0 && msdAbsKNm > 0 && fydKNcm2 > 0) {
+      final yRef = yCm > 0 ? yCm : yLimCm;
+      final z = max(0.5 * dUtilCalc, dUtilCalc - 0.5 * min(yRef, hfCm > 0 ? hfCm : yRef));
+      final asSimples = z > 0 ? msdKNcm / (fydKNcm2 * z) : 0.0;
+      if (!momentoNegativo && as1Calc <= 1e-4) {
+        as1Calc = asSimples;
+      } else if (momentoNegativo && as2Calc <= 1e-4) {
+        as2Calc = asSimples;
+      }
+    }
+
+    final as1 = as1Calc;
+    final as2 = as2Calc;
+    final tipoArmacao = (as1 > 1e-4 && as2 > 1e-4)
+        ? 'Armadura Dupla'
+        : 'Armadura Simples';
+
     double xDeMomento(double mKNcm, double bCm) {
-      if (mKNcm <= 0 || bCm <= 0 || dCm <= 0 || lambda <= 0) return 0.0;
+      if (mKNcm <= 0 || bCm <= 0 || dUtilCalc <= 0 || lambda <= 0) return 0.0;
       final invLambda = 1.0 / lambda;
       final denom =
-          0.50 * alphaC * etaC * bCm * fcdKNcm2 * dCm * dCm * lambda * lambda;
+          0.50 * alphaC * etaC * bCm * fcdKNcm2 * dUtilCalc * dUtilCalc * lambda * lambda;
       final termo = (invLambda * invLambda) - (denom > 0 ? mKNcm / denom : 0.0);
-      return dCm * (invLambda - sqrt(max(0.0, termo)));
+      return dUtilCalc * (invLambda - sqrt(max(0.0, termo)));
     }
 
     final w0RefCm3 = momentoNegativo ? w0SupCm3 : w0InfCm3;
@@ -467,7 +506,7 @@ class FlexaoService {
       final xMesa = xDeMomento(msdMinKNcm, bfCm);
       if (lambda * xMesa > hfCm) {
         rCfdMin = alphaC * etaC * fcdKNcm2 * (bfCm - bwCm) * hfCm;
-        final mCwdMin = msdMinKNcm - rCfdMin * (dCm - hfCm / 2.0);
+        final mCwdMin = msdMinKNcm - rCfdMin * (dUtilCalc - hfCm / 2.0);
         if (mCwdMin > 0) {
           final xMin = xDeMomento(mCwdMin, bwCm);
           rCwdMin = alphaC * etaC * fcdKNcm2 * bwCm * lambda * xMin;
@@ -497,19 +536,40 @@ class FlexaoService {
       fydKNcm2 > 0 ? rSdMin / fydKNcm2 : 0.0,
     );
     final rhoMinCalc = acCm2 > 0 ? asMin / acCm2 : 0.0;
-    final asMax = 0.04 * acCm2; // Limite para As1 + As2 fora de emendas
+    final asMax = 0.04 * acCm2;
 
-    // 12. Armadura de pele (exigida para Viga com h > 60 cm, por face)
+    final double as1Base = max(0.0, as1);
+    final double as2Base = max(0.0, as2);
+    final double as1Efetivo;
+    final double as2Efetivo;
+
+    if (nsdKN == 0) {
+      if (momentoNegativo) {
+        as1Efetivo = as1Base;
+        as2Efetivo = max(as2Base, asMin);
+      } else {
+        as1Efetivo = max(as1Base, asMin);
+        as2Efetivo = as2Base;
+      }
+    } else if (as1Base >= as2Base) {
+      as1Efetivo = max(as1Base, asMin);
+      as2Efetivo = as2Base;
+    } else {
+      as1Efetivo = as1Base;
+      as2Efetivo = max(as2Base, asMin);
+    }
+
+    final bool alertaAsMax = (as1Efetivo + as2Efetivo) > asMax;
+
     final double asPele;
     if (tipoElemento == 'Viga' && hCm > 60.0) {
-      final asPeleArea = 0.001 * acRCm2; // 0,1% * (bw * h) (cm²)
-      final asPeleLimite = 5.0 * (hCm / 100.0); // 5 cm²/m * h(m) (cm²)
+      final asPeleArea = 0.001 * acRCm2;
+      final asPeleLimite = 5.0 * (hCm / 100.0);
       asPele = asPeleArea > asPeleLimite ? asPeleLimite : asPeleArea;
     } else {
       asPele = 0.0;
     }
 
-    // 13. Domínio de deformação e verificação de ductilidade
     final x23 = beta23 * hCm;
     final x34 = beta34 * hCm;
     final xLim = betaXLim * hCm;
@@ -521,9 +581,9 @@ class FlexaoService {
       dominio = '2';
     } else if (xCm >= x23 && xCm < x34) {
       dominio = '3';
-    } else if (xCm >= x34 && xCm <= dCm) {
+    } else if (xCm >= x34 && xCm <= dUtilCalc) {
       dominio = '4';
-    } else if (xCm > dCm && xCm <= hCm) {
+    } else if (xCm > dUtilCalc && xCm <= hCm) {
       dominio = '4a';
     } else if (xCm > hCm) {
       dominio = '5';
@@ -533,11 +593,11 @@ class FlexaoService {
       dominio = 'Erro';
     }
 
-    final beta23D = dCm > 0 ? x23 / dCm : 0.0;
-    final beta34D = dCm > 0 ? x34 / dCm : 0.0;
-    final betaLimD = dCm > 0 ? xLim / dCm : 0.0;
+    final beta23D = dUtilCalc > 0 ? x23 / dUtilCalc : 0.0;
+    final beta34D = dUtilCalc > 0 ? x34 / dUtilCalc : 0.0;
+    final betaLimD = dUtilCalc > 0 ? xLim / dUtilCalc : 0.0;
 
-    final verificacao = (dCm > 0 && (xCm / dCm) > (xLim / dCm))
+    final verificacao = (dUtilCalc > 0 && (xCm / dUtilCalc) > (xLim / dUtilCalc))
         ? 'Limite de ductilidade ultrapassado'
         : 'Ductilidade atendida';
 
@@ -581,10 +641,13 @@ class FlexaoService {
       tipoArmacao: tipoArmacao,
       as1: as1,
       as2: as2,
+      as1Efetivo: as1Efetivo,
+      as2Efetivo: as2Efetivo,
       asMin: asMin,
       asMinRho: asMinRho,
       rhoMinCalc: rhoMinCalc,
       asMax: asMax,
+      alertaAsMax: alertaAsMax,
       asPele: asPele,
     );
   }

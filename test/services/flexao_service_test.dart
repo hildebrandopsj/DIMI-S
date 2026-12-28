@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:dimis/services/flexao_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -79,13 +81,16 @@ void main() {
       expect(res.betaLimDuct, closeTo(0.45, 1e-9));
       expect(res.xCm, greaterThan(0.0));
       expect(res.as1, greaterThan(0.0));
+      expect(res.as1Efetivo, greaterThanOrEqualTo(res.as1));
+      expect(res.as1Efetivo, greaterThanOrEqualTo(res.asMin));
       expect(res.asMax, closeTo(40.0, 1e-9));
+      expect(res.alertaAsMax, isFalse);
       expect(res.verificacao, 'Ductilidade atendida');
       expect(res.erroDeformacao, isFalse);
       expect(res.msdMinKNm, closeTo((0.8 * 8333.33 * 0.377) / 100.0, 1e-4));
     });
 
-    test('trata secao Te com momento negativo como retangular de mesa tracionada', () {
+    test('trata secao Te com momento negativo como retangular de mesa tracionada e aplica asMin em As2', () {
       final res = _calcularPadrao(
         geo: 'Seção Tê',
         msdKNm: -110.0,
@@ -105,6 +110,9 @@ void main() {
 
       expect(res.msdAbsKNm, 110.0);
       expect(res.sc, 'Seção Retangular (mesa tracionada)');
+      expect(res.as2Efetivo, greaterThanOrEqualTo(res.asMin));
+      expect(res.as1Efetivo, greaterThanOrEqualTo(0.0));
+      expect(res.alertaAsMax, isFalse);
       expect(res.msdMinKNm, closeTo((0.8 * 15000.0 * 0.377) / 100.0, 1e-4));
     });
 
@@ -129,6 +137,7 @@ void main() {
       expect(res.sc, 'Seção Tê Invertido');
       expect(res.betaF, closeTo(0.2, 1e-9));
       expect(res.betaW, closeTo(3.5, 1e-9));
+      expect(res.as2Efetivo, greaterThanOrEqualTo(res.asMin));
       expect(res.msdMinKNm, closeTo((0.8 * 14000.0 * 0.377) / 100.0, 1e-4));
     });
 
@@ -186,6 +195,7 @@ void main() {
 
       expect(comPilar.asMin, greaterThanOrEqualTo(semPilar.asMin));
       expect(comPilar.asMin, greaterThanOrEqualTo(0.004 * 1000.0));
+      expect(max(comPilar.as1Efetivo, comPilar.as2Efetivo), greaterThanOrEqualTo(comPilar.asMin));
     });
 
     test('aplica limites de ductilidade para fck > 50 e delta < 0.75', () {
@@ -197,7 +207,7 @@ void main() {
       expect(baixaDuct.betaLimDuct, closeTo(0.15, 1e-9));
     });
 
-    test('trava linha neutra em yLim e ativa armadura dupla em momento muito elevado', () {
+    test('trava linha neutra em yLim, ativa armadura dupla e dispara alertaAsMax quando excede asMax', () {
       final res = _calcularPadrao(
         delta: 0.75,
         fck: 30,
@@ -213,6 +223,8 @@ void main() {
       expect(res.xCm, closeTo(res.betaXLim * 40.0, 1e-9));
       expect(res.tipoArmacao, 'Armadura Dupla');
       expect(res.as2, greaterThan(0.0));
+      expect(res.as1Efetivo + res.as2Efetivo, greaterThan(res.asMax));
+      expect(res.alertaAsMax, isTrue);
       expect(res.verificacao, 'Ductilidade atendida');
     });
   });

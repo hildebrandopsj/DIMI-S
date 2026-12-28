@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/flexao_service.dart';
 import '../state/projeto_controller.dart';
 import '../utils/unidades.dart';
 
@@ -65,97 +66,148 @@ class _FlexaoTabState extends State<FlexaoTab>
     super.build(context);
 
     final ctrl = widget.controller;
-    final res = ctrl.flexao;
-    final betaD = ctrl.d > 0 ? res.xCm / ctrl.d : 0.0;
 
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        _secao('Esforços solicitantes', [
-          _linhaDigitavel('Redistribuição (δ) =', _deltaCtrl),
-          _linhaEntradaUnid<UnidadeForca>(
-            'Nsd (+ Compr.) =',
-            _nsdCtrl,
-            _unidNsd,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKN = _unidNsd.converterParaKN(_parse(_nsdCtrl, 0.0));
-              setState(() {
-                _unidNsd = nova!;
-                _nsdCtrl.text =
-                    _unidNsd.converterDeKN(valKN).toStringAsFixed(2);
-              });
-            },
-          ),
-          _linhaEntradaUnid<UnidadeMomento>(
-            'Msd =',
-            _msdCtrl,
-            _unidMsd,
-            UnidadeMomento.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKNm = _unidMsd.converterParaKNm(_parse(_msdCtrl, 0.0));
-              setState(() {
-                _unidMsd = nova!;
-                _msdCtrl.text =
-                    _unidMsd.converterDeKNm(valKNm).toStringAsFixed(2);
-              });
-            },
-          ),
-          _linhaCalcUnid<UnidadeMomento>(
-            'Msd.min =',
-            _unidMsdMin.converterDeKNm(res.msdMinKNm).toStringAsFixed(2),
-            _unidMsdMin,
-            UnidadeMomento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidMsdMin = v!),
-          ),
-          _linhaDropdown<bool>(
-            'Arm. mín. de pilar?',
-            ctrl.considerarArmMinPilar,
-            const [
-              DropdownMenuItem(value: false, child: Text('Não')),
-              DropdownMenuItem(value: true, child: Text('Sim')),
-            ],
-            (v) => ctrl.atualizarFlexao(
-              novoConsiderarArmMinPilar: v ?? false,
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final res = ctrl.flexao;
+        final betaD = ctrl.d > 0 ? res.xCm / ctrl.d : 0.0;
+        final asTotalEfetivo = res.as1Efetivo + res.as2Efetivo;
+
+        return ListView(
+          padding: const EdgeInsets.all(10),
+          children: [
+            if (res.alertaAsMax) _alertaAsMaxBanner(res, asTotalEfetivo),
+            _secao('Esforços solicitantes', [
+              _linhaDigitavel('Redistribuição (δ) =', _deltaCtrl),
+              _linhaEntradaUnid<UnidadeForca>(
+                'Nsd (+ Compr.) =',
+                _nsdCtrl,
+                _unidNsd,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKN =
+                      _unidNsd.converterParaKN(_parse(_nsdCtrl, 0.0));
+                  setState(() {
+                    _unidNsd = nova!;
+                    _nsdCtrl.text =
+                        _unidNsd.converterDeKN(valKN).toStringAsFixed(2);
+                  });
+                },
+              ),
+              _linhaEntradaUnid<UnidadeMomento>(
+                'Msd =',
+                _msdCtrl,
+                _unidMsd,
+                UnidadeMomento.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKNm =
+                      _unidMsd.converterParaKNm(_parse(_msdCtrl, 0.0));
+                  setState(() {
+                    _unidMsd = nova!;
+                    _msdCtrl.text =
+                        _unidMsd.converterDeKNm(valKNm).toStringAsFixed(2);
+                  });
+                },
+              ),
+              _linhaCalcUnid<UnidadeMomento>(
+                'Msd.min =',
+                _unidMsdMin.converterDeKNm(res.msdMinKNm).toStringAsFixed(2),
+                _unidMsdMin,
+                UnidadeMomento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidMsdMin = v!),
+              ),
+              _linhaDropdown<bool>(
+                'Arm. mín. de pilar?',
+                ctrl.considerarArmMinPilar,
+                const [
+                  DropdownMenuItem(value: false, child: Text('Não')),
+                  DropdownMenuItem(value: true, child: Text('Sim')),
+                ],
+                (v) => ctrl.atualizarFlexao(
+                  novoConsiderarArmMinPilar: v ?? false,
+                ),
+              ),
+            ]),
+            _secao('Determinação da linha neutra', [
+              _linhaCalculada('Dimensionamento:', res.sc),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'x =',
+                _unidX.converterDeCm(res.xCm).toStringAsFixed(2),
+                _unidX,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidX = v!),
+              ),
+              _linhaCalculada('β (x/d) =', betaD.toStringAsFixed(3)),
+              _linhaCalculada('βx (x/h) =', res.betaX.toStringAsFixed(3)),
+              _linhaCalculada('β 2/3 =', res.beta23D.toStringAsFixed(3)),
+              _linhaCalculada('β 3/4 =', res.beta34D.toStringAsFixed(3)),
+              _linhaCalculada('β lim =', res.betaLimD.toStringAsFixed(3)),
+              _linhaCalculada('Domínio:', res.dominio),
+              _linhaCalculada('Zona:', res.zona),
+              _linhaCalculada('Verificação:', res.verificacao),
+            ]),
+            _secao('Armaduras de equilíbrio geral', [
+              _linhaCalculada('Tipo de Armação:', res.tipoArmacao),
+              _linhaArea('As2 (sup.) =', 'as2', res.as2, 2),
+              _linhaArea('As1 (inf.) =', 'as1', res.as1, 2),
+              const Divider(height: 12),
+              _linhaArea('As2 efetivo =', 'as2Efetivo', res.as2Efetivo, 2),
+              _linhaArea('As1 efetivo =', 'as1Efetivo', res.as1Efetivo, 2),
+            ]),
+            _secao('Armaduras Limites', [
+              _linhaArea('As.min =', 'asMin', res.asMin, 2),
+              _linhaArea('As.min.ρ =', 'asMinRho', res.asMinRho, 2),
+              _linhaArea('As max =', 'asMax', res.asMax, 0),
+              _linhaArea('As total adot. =', 'asTotalEfetivo', asTotalEfetivo, 2),
+            ]),
+            _secao('Armaduras auxiliares', [
+              _linhaArea('As.pele =', 'asPele', res.asPele, 1),
+            ]),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _alertaAsMaxBanner(ResultadosFlexao res, double asTotalEfetivo) {
+    final unid = _getUnidArea('asMax');
+    final totalFmt = unid.converterDeCm2(asTotalEfetivo).toStringAsFixed(2);
+    final maxFmt = unid.converterDeCm2(res.asMax).toStringAsFixed(2);
+
+    return Card(
+      color: Colors.amber.shade50,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(6),
+        side: BorderSide(color: Colors.amber.shade800),
+      ),
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.amber.shade900),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Armadura máxima (As,max) excedida: As1 efetivo + As2 efetivo = '
+                '$totalFmt ${unid.rotulo} > $maxFmt ${unid.rotulo}. '
+                'Revise a seção ou o detalhamento (valores não truncados).',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.amber.shade900,
+                ),
+              ),
             ),
-          ),
-        ]),
-        _secao('Determinação da linha neutra', [
-          _linhaCalculada('Dimensionamento:', res.sc),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'x =',
-            _unidX.converterDeCm(res.xCm).toStringAsFixed(2),
-            _unidX,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidX = v!),
-          ),
-          _linhaCalculada('β (x/d) =', betaD.toStringAsFixed(3)),
-          _linhaCalculada('βx (x/h) =', res.betaX.toStringAsFixed(3)),
-          _linhaCalculada('β 2/3 =', res.beta23D.toStringAsFixed(3)),
-          _linhaCalculada('β 3/4 =', res.beta34D.toStringAsFixed(3)),
-          _linhaCalculada('β lim =', res.betaLimD.toStringAsFixed(3)),
-          _linhaCalculada('Domínio:', res.dominio),
-          _linhaCalculada('Zona:', res.zona),
-          _linhaCalculada('Verificação:', res.verificacao),
-        ]),
-        _secao('Armaduras de equilíbrio geral', [
-          _linhaCalculada('Tipo de Armação:', res.tipoArmacao),
-          _linhaArea('As2 =', 'as2', res.as2, 2),
-          _linhaArea('As1 =', 'as1', res.as1, 2),
-        ]),
-        _secao('Armaduras Limites', [
-          _linhaArea('As.min =', 'asMin', res.asMin, 2),
-          _linhaArea('As.min.ρ =', 'asMinRho', res.asMinRho, 2),
-          _linhaArea('As max =', 'asMax', res.asMax, 0),
-        ]),
-        _secao('Armaduras auxiliares', [
-          _linhaArea('As.pele =', 'asPele', res.asPele, 1),
-        ]),
-      ],
+          ],
+        ),
+      ),
     );
   }
 

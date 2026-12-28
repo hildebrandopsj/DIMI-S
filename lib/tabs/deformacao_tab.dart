@@ -26,6 +26,7 @@ class _DeformacaoTabState extends State<DeformacaoTab>
   UnidadeMomento _unidMsk = UnidadeMomento.knm;
   UnidadeMomento _unidMr = UnidadeMomento.knm;
   UnidadeComprimento _unidL = UnidadeComprimento.cm;
+  UnidadeComprimento _unidDEmUso = UnidadeComprimento.cm;
   UnidadeComprimento _unidFlechaElast = UnidadeComprimento.cm;
   UnidadeComprimento _unidX = UnidadeComprimento.cm;
   UnidadeInercia _unidI = UnidadeInercia.cm4;
@@ -90,166 +91,195 @@ class _DeformacaoTabState extends State<DeformacaoTab>
     super.build(context);
 
     final ctrl = widget.controller;
-    final res = ctrl.deformacao;
 
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        _secao('Esforços solicitantes', [
-          _linhaEntradaUnid<UnidadeMomento>(
-            'Msk =',
-            _mskCtrl,
-            _unidMsk,
-            UnidadeMomento.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKNm = _unidMsk.converterParaKNm(_parse(_mskCtrl, 0.0));
-              setState(() {
-                _unidMsk = nova!;
-                _mskCtrl.text =
-                    _unidMsk.converterDeKNm(valKNm).toStringAsFixed(2);
-              });
-            },
-          ),
-        ]),
-        _secao('Vão', [
-          _linhaEntradaUnid<UnidadeComprimento>(
-            'L =',
-            _lCtrl,
-            _unidL,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valCm = _unidL.converterParaCm(_parse(_lCtrl, 0.0));
-              setState(() {
-                _unidL = nova!;
-                _lCtrl.text = _unidL.converterDeCm(valCm).toStringAsFixed(2);
-              });
-            },
-          ),
-          _linhaEntrada('Limite (L/???) =', _limiteCtrl),
-          _linhaEntradaUnid<UnidadeComprimento>(
-            'Flecha elástica:',
-            _flechaElastCtrl,
-            _unidFlechaElast,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valCm = _unidFlechaElast
-                  .converterParaCm(_parse(_flechaElastCtrl, 0.0));
-              setState(() {
-                _unidFlechaElast = nova!;
-                _flechaElastCtrl.text =
-                    _unidFlechaElast.converterDeCm(valCm).toStringAsFixed(2);
-              });
-            },
-          ),
-        ]),
-        _secao('Condição da seção', [
-          _linhaCalculada('α =', res.alphaMr.toStringAsFixed(1)),
-          _linhaCalcUnid<UnidadeMomento>(
-            'Mr =',
-            _unidMr.converterDeKNm(res.mrKNm).toStringAsFixed(1),
-            _unidMr,
-            UnidadeMomento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidMr = v!),
-          ),
-          _linhaCalculada('Estado da seção:', res.estadoSecao),
-        ]),
-        _secao('Propriedades da seção', [
-          _linhaCalculada('αe =', res.alphaE.toStringAsFixed(2)),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'x =',
-            _unidX.converterDeCm(res.x2Cm).toStringAsFixed(2),
-            _unidX,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidX = v!),
-          ),
-          _linhaCalcUnid<UnidadeInercia>(
-            'I =',
-            _unidI.converterDeCm4(res.i2Cm4).toStringAsFixed(2),
-            _unidI,
-            UnidadeInercia.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidI = v!),
-          ),
-          _linhaCalculada('Classificação da seção:', res.classificacaoSecao),
-          _linhaDropdown<String>(
-            'Análise como:',
-            ctrl.analiseDeformacao,
-            const [
-              DropdownMenuItem(value: 'Peça', child: Text('Peça')),
-              DropdownMenuItem(value: 'Seção', child: Text('Seção')),
-            ],
-            (v) => ctrl.atualizarDeformacao(novoAnaliseComo: v ?? 'Peça'),
-          ),
-          _linhaCalcUnid<UnidadeInercia>(
-            'Ieq =',
-            _formatarInerciaCientifica(_unidIeq.converterDeCm4(res.ieqCm4)),
-            _unidIeq,
-            UnidadeInercia.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidIeq = v!),
-          ),
-          _linhaCalculada('Ieq / I0 =', res.ieqSobreI0.toStringAsFixed(2)),
-        ]),
-        _secao('Coeficientes para flecha diferida', [
-          _linhaEntrada('Tempo final (meses):', _tFinalCtrl),
-          _linhaEntrada('Tempo inicial (Meses):', _tInicialCtrl),
-          _linhaCalcUnid<UnidadeArea>(
-            "As' =",
-            _unidAsLinha
-                .converterDeCm2(ctrl.asComprimidaCm2)
-                .toStringAsFixed(2),
-            _unidAsLinha,
-            UnidadeArea.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidAsLinha = v!),
-          ),
-          _linhaCalculada(
-            "ρ' =",
-            res.rhoLinhaPercent.toStringAsFixed(2),
-            unidadeTexto: '%',
-          ),
-          _linhaCalculada('Δξ =', res.deltaXi.toStringAsFixed(2)),
-          _linhaCalculada('αf =', res.alphaF.toStringAsFixed(2)),
-        ]),
-        _secao('Flechas', [
-          _linhaCalcUnid<UnidadeComprimento>(
-            'Flecha Imediata:',
-            _unidFlechaImed
-                .converterDeCm(res.flechaImediataCm)
-                .toStringAsFixed(2),
-            _unidFlechaImed,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidFlechaImed = v!),
-          ),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'Flecha Diferida:',
-            _unidFlechaDif
-                .converterDeCm(res.flechaDiferidaCm)
-                .toStringAsFixed(2),
-            _unidFlechaDif,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidFlechaDif = v!),
-          ),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'Flecha Admissível:',
-            _unidFlechaAdm
-                .converterDeCm(res.flechaAdmissivelCm)
-                .toStringAsFixed(2),
-            _unidFlechaAdm,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidFlechaAdm = v!),
-          ),
-          _linhaStatus('Verificação:', res.verificacao),
-        ]),
-      ],
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final res = ctrl.deformacao;
+        final double dAtivoCm =
+            ctrl.usarDEfetivoDeformacao ? ctrl.dEfetivo : ctrl.d;
+
+        return ListView(
+          padding: const EdgeInsets.all(10),
+          children: [
+            _secao('Esforços solicitantes', [
+              _linhaEntradaUnid<UnidadeMomento>(
+                'Msk =',
+                _mskCtrl,
+                _unidMsk,
+                UnidadeMomento.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKNm =
+                      _unidMsk.converterParaKNm(_parse(_mskCtrl, 0.0));
+                  setState(() {
+                    _unidMsk = nova!;
+                    _mskCtrl.text =
+                        _unidMsk.converterDeKNm(valKNm).toStringAsFixed(2);
+                  });
+                },
+              ),
+            ]),
+            _secao('Vão', [
+              _linhaEntradaUnid<UnidadeComprimento>(
+                'L =',
+                _lCtrl,
+                _unidL,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valCm = _unidL.converterParaCm(_parse(_lCtrl, 0.0));
+                  setState(() {
+                    _unidL = nova!;
+                    _lCtrl.text =
+                        _unidL.converterDeCm(valCm).toStringAsFixed(2);
+                  });
+                },
+              ),
+              _linhaEntrada('Limite (L/???) =', _limiteCtrl),
+              _linhaEntradaUnid<UnidadeComprimento>(
+                'Flecha elástica:',
+                _flechaElastCtrl,
+                _unidFlechaElast,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valCm = _unidFlechaElast
+                      .converterParaCm(_parse(_flechaElastCtrl, 0.0));
+                  setState(() {
+                    _unidFlechaElast = nova!;
+                    _flechaElastCtrl.text = _unidFlechaElast
+                        .converterDeCm(valCm)
+                        .toStringAsFixed(2);
+                  });
+                },
+              ),
+            ]),
+            _secao('Condição da seção', [
+              _linhaCalculada('α =', res.alphaMr.toStringAsFixed(1)),
+              _linhaCalcUnid<UnidadeMomento>(
+                'Mr =',
+                _unidMr.converterDeKNm(res.mrKNm).toStringAsFixed(1),
+                _unidMr,
+                UnidadeMomento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidMr = v!),
+              ),
+              _linhaCalculada('Estado da seção:', res.estadoSecao),
+            ]),
+            _secao('Propriedades da seção', [
+              _linhaDropdown<bool>(
+                'Altura útil (d):',
+                ctrl.usarDEfetivoDeformacao,
+                const [
+                  DropdownMenuItem(value: false, child: Text('d da seção')),
+                  DropdownMenuItem(value: true, child: Text('d efetivo')),
+                ],
+                (v) => ctrl.atualizarDeformacao(novoUsarDEfetivo: v ?? true),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'd em uso =',
+                _unidDEmUso.converterDeCm(dAtivoCm).toStringAsFixed(2),
+                _unidDEmUso,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDEmUso = v!),
+              ),
+              _linhaCalculada('αe =', res.alphaE.toStringAsFixed(2)),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'x =',
+                _unidX.converterDeCm(res.x2Cm).toStringAsFixed(2),
+                _unidX,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidX = v!),
+              ),
+              _linhaCalcUnid<UnidadeInercia>(
+                'I =',
+                _unidI.converterDeCm4(res.i2Cm4).toStringAsFixed(2),
+                _unidI,
+                UnidadeInercia.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidI = v!),
+              ),
+              _linhaCalculada('Classificação da seção:', res.classificacaoSecao),
+              _linhaDropdown<String>(
+                'Análise como:',
+                ctrl.analiseDeformacao,
+                const [
+                  DropdownMenuItem(value: 'Peça', child: Text('Peça')),
+                  DropdownMenuItem(value: 'Seção', child: Text('Seção')),
+                ],
+                (v) => ctrl.atualizarDeformacao(novoAnaliseComo: v ?? 'Peça'),
+              ),
+              _linhaCalcUnid<UnidadeInercia>(
+                'Ieq =',
+                _formatarInerciaCientifica(
+                    _unidIeq.converterDeCm4(res.ieqCm4)),
+                _unidIeq,
+                UnidadeInercia.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidIeq = v!),
+              ),
+              _linhaCalculada('Ieq / I0 =', res.ieqSobreI0.toStringAsFixed(2)),
+            ]),
+            _secao('Coeficientes para flecha diferida', [
+              _linhaEntrada('Tempo final (meses):', _tFinalCtrl),
+              _linhaEntrada('Tempo inicial (Meses):', _tInicialCtrl),
+              _linhaCalcUnid<UnidadeArea>(
+                "As' =",
+                _unidAsLinha
+                    .converterDeCm2(ctrl.asComprimidaCm2)
+                    .toStringAsFixed(2),
+                _unidAsLinha,
+                UnidadeArea.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidAsLinha = v!),
+              ),
+              _linhaCalculada(
+                "ρ' =",
+                res.rhoLinhaPercent.toStringAsFixed(2),
+                unidadeTexto: '%',
+              ),
+              _linhaCalculada('Δξ =', res.deltaXi.toStringAsFixed(2)),
+              _linhaCalculada('αf =', res.alphaF.toStringAsFixed(2)),
+            ]),
+            _secao('Flechas', [
+              _linhaCalcUnid<UnidadeComprimento>(
+                'Flecha Imediata:',
+                _unidFlechaImed
+                    .converterDeCm(res.flechaImediataCm)
+                    .toStringAsFixed(2),
+                _unidFlechaImed,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidFlechaImed = v!),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'Flecha Diferida:',
+                _unidFlechaDif
+                    .converterDeCm(res.flechaDiferidaCm)
+                    .toStringAsFixed(2),
+                _unidFlechaDif,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidFlechaDif = v!),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'Flecha Admissível:',
+                _unidFlechaAdm
+                    .converterDeCm(res.flechaAdmissivelCm)
+                    .toStringAsFixed(2),
+                _unidFlechaAdm,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidFlechaAdm = v!),
+              ),
+              _linhaStatus('Verificação:', res.verificacao),
+            ]),
+          ],
+        );
+      },
     );
   }
 

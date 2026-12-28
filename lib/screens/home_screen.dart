@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/secao_storage_service.dart';
 import '../state/projeto_controller.dart';
 import '../tabs/instrucoes_tab.dart';
 import '../tabs/materiais_tab.dart';
@@ -26,6 +27,10 @@ class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   final _controller = ProjetoController();
   late final TabController _tabController;
+  int _versaoProjeto = 0;
+  String? _nomeArquivoAtual;
+  bool _alteracoesNaoSalvas = false;
+  bool _suprimindoMarcacaoDirty = false;
 
   static const List<String> _nomesAbas = [
     'Instruções',
@@ -51,10 +56,19 @@ class _HomeScreenState extends State<HomeScreen>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    _controller.addListener(_onControllerChanged);
+  }
+
+  void _onControllerChanged() {
+    if (_suprimindoMarcacaoDirty || !mounted) return;
+    if (!_alteracoesNaoSalvas) {
+      setState(() => _alteracoesNaoSalvas = true);
+    }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_onControllerChanged);
     _tabController.dispose();
     _controller.dispose();
     super.dispose();
@@ -72,14 +86,105 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  String _extrairNomeArquivo(String caminho) {
+    final partes = caminho.split(RegExp(r'[/\\]'));
+    return partes.isNotEmpty ? partes.last : caminho;
+  }
+
+  Future<void> _abrirSecao() async {
+    try {
+      _suprimindoMarcacaoDirty = true;
+      final caminho = await SecaoStorageService.abrirSecao(_controller);
+      _suprimindoMarcacaoDirty = false;
+      if (!mounted || caminho == null) return;
+      setState(() {
+        _nomeArquivoAtual = _extrairNomeArquivo(caminho);
+        _alteracoesNaoSalvas = false;
+        _versaoProjeto++;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Seção carregada: $caminho')),
+      );
+    } catch (e) {
+      _suprimindoMarcacaoDirty = false;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao abrir seção: $e')),
+      );
+    }
+  }
+
+  Future<void> _salvarSecao() async {
+    try {
+      final caminho = await SecaoStorageService.salvarSecao(_controller);
+      if (!mounted || caminho == null) return;
+      setState(() {
+        _nomeArquivoAtual = _extrairNomeArquivo(caminho);
+        _alteracoesNaoSalvas = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Seção salva em: $caminho')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Erro ao salvar seção: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bool podeVoltar = _tabController.index > 0;
     final bool podeAvancar = _tabController.index < _nomesAbas.length - 1;
+    final tema = Theme.of(context);
+    final sufixoSuja = _alteracoesNaoSalvas ? '*' : '';
+    final textoArquivo = _nomeArquivoAtual != null
+        ? '— $_nomeArquivoAtual$sufixoSuja'
+        : (_alteracoesNaoSalvas ? '— Nova seção*' : null);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Dimensionamento de Concreto Armado'),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Flexible(
+              child: Text(
+                'DIMensIonamento de Seções',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            if (textoArquivo != null) ...[
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  textoArquivo,
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.textTheme.titleSmall?.copyWith(
+                    color: tema.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.normal,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: _alteracoesNaoSalvas
+                ? 'Abrir seção (há alterações não salvas)'
+                : 'Abrir seção',
+            icon: const Icon(Icons.folder_open),
+            onPressed: _abrirSecao,
+          ),
+          IconButton(
+            tooltip: _alteracoesNaoSalvas
+                ? 'Salvar seção (alterações pendentes)'
+                : 'Salvar seção',
+            icon: const Icon(Icons.save),
+            onPressed: _salvarSecao,
+          ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(kTextTabBarHeight),
           child: Row(
@@ -119,37 +224,39 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _construirAba(String nome) {
+    final chave = ValueKey('$nome-$_versaoProjeto');
     switch (nome) {
       case 'Instruções':
-        return InstrucoesTab(controller: _controller);
+        return InstrucoesTab(key: chave, controller: _controller);
       case 'Materiais':
-        return MateriaisTab(controller: _controller);
+        return MateriaisTab(key: chave, controller: _controller);
       case 'Seção':
-        return SecaoTab(controller: _controller);
+        return SecaoTab(key: chave, controller: _controller);
       case 'Flexão':
-        return FlexaoTab(controller: _controller);
+        return FlexaoTab(key: chave, controller: _controller);
       case 'Cortante':
-        return CortanteTab(controller: _controller);
+        return CortanteTab(key: chave, controller: _controller);
       case 'Torção':
-        return TorcaoTab(controller: _controller);
+        return TorcaoTab(key: chave, controller: _controller);
       case 'Arranjo':
-        return ArranjoTab(controller: _controller);
+        return ArranjoTab(key: chave, controller: _controller);
       case 'Alojamento':
-        return AlojamentoTab(controller: _controller);
+        return AlojamentoTab(key: chave, controller: _controller);
       case 'Armaduras':
-        return ArmadurasTab(controller: _controller);
+        return ArmadurasTab(key: chave, controller: _controller);
       case 'Fissuração':
-        return FissuracaoTab(controller: _controller);
+        return FissuracaoTab(key: chave, controller: _controller);
       case 'Deformação':
-        return DeformacaoTab(controller: _controller);
+        return DeformacaoTab(key: chave, controller: _controller);
       case 'Fadiga':
-        return FadigaTab(controller: _controller);
+        return FadigaTab(key: chave, controller: _controller);
       case 'Detalhamento':
-        return DetalhamentoTab(controller: _controller);
+        return DetalhamentoTab(key: chave, controller: _controller);
       case 'Sobre':
-        return SobreTab(controller: _controller);
+        return SobreTab(key: chave, controller: _controller);
       default:
         return Center(
+          key: chave,
           child: Text(
             'Módulo: $nome\n(fck = ${_controller.fck} MPa | Seção = ${_controller.bw} x ${_controller.h} cm)',
             textAlign: TextAlign.center,

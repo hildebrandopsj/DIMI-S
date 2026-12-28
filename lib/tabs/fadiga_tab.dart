@@ -24,6 +24,7 @@ class _FadigaTabState extends State<FadigaTab>
 
   UnidadeMomento _unidMMax = UnidadeMomento.knm;
   UnidadeMomento _unidMMin = UnidadeMomento.knm;
+  UnidadeComprimento _unidDEmUso = UnidadeComprimento.cm;
   UnidadeComprimento _unidX = UnidadeComprimento.cm;
   UnidadeComprimento _unidZ = UnidadeComprimento.cm;
   UnidadeInercia _unidI = UnidadeInercia.cm4;
@@ -270,230 +271,259 @@ class _FadigaTabState extends State<FadigaTab>
     super.build(context);
 
     final ctrl = widget.controller;
-    final res = ctrl.fadiga;
 
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              onPressed: _abrirTabelaFadiga,
-              icon: const Icon(Icons.table_chart_outlined),
-              label: const Text('Tabela S-N (Δfsd,fad)'),
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final res = ctrl.fadiga;
+        final double dAtivoCm =
+            ctrl.usarDEfetivoFadiga ? ctrl.dEfetivo : ctrl.d;
+
+        return ListView(
+          padding: const EdgeInsets.all(10),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: OutlinedButton.icon(
+                  onPressed: _abrirTabelaFadiga,
+                  icon: const Icon(Icons.table_chart_outlined),
+                  label: const Text('Tabela S-N (Δfsd,fad)'),
+                ),
+              ),
             ),
-          ),
-        ),
-        _secao('Esforços solicitantes normais', [
-          _linhaEntradaUnid<UnidadeMomento>(
-            'M.Max =',
-            _mMaxCtrl,
-            _unidMMax,
-            UnidadeMomento.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKNm = _unidMMax.converterParaKNm(_parse(_mMaxCtrl, 0.0));
-              setState(() {
-                _unidMMax = nova!;
-                _mMaxCtrl.text =
-                    _unidMMax.converterDeKNm(valKNm).toStringAsFixed(2);
-              });
-            },
-          ),
-          _linhaEntradaUnid<UnidadeMomento>(
-            'M.Min =',
-            _mMinCtrl,
-            _unidMMin,
-            UnidadeMomento.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKNm = _unidMMin.converterParaKNm(_parse(_mMinCtrl, 0.0));
-              setState(() {
-                _unidMMin = nova!;
-                _mMinCtrl.text =
-                    _unidMMin.converterDeKNm(valKNm).toStringAsFixed(2);
-              });
-            },
-          ),
-        ]),
-        _secao('Propriedades da seção', [
-          _linhaEntrada('αe =', _alphaECtrl),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'x =',
-            _unidX.converterDeCm(res.x2Cm).toStringAsFixed(2),
-            _unidX,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidX = v!),
-          ),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'z =',
-            _unidZ.converterDeCm(res.z2Cm).toStringAsFixed(2),
-            _unidZ,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidZ = v!),
-          ),
-          _linhaCalcUnid<UnidadeInercia>(
-            'I =',
-            _unidI.converterDeCm4(res.i2Cm4).toStringAsFixed(2),
-            _unidI,
-            UnidadeInercia.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidI = v!),
-          ),
-          _linhaCalculada('Classificação da seção:', res.classificacaoSecao),
-        ]),
-        _secao('Tensões normais nas armaduras longitudinais', [
-          _linhaCalcUnid<UnidadeTensao>(
-            'σs.max =',
-            _unidSigMaxL
-                .converterDeMPa(res.sigmaSMaxLongMPa)
-                .toStringAsFixed(2),
-            _unidSigMaxL,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidSigMaxL = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'σs.min =',
-            _unidSigMinL
-                .converterDeMPa(res.sigmaSMinLongMPa)
-                .toStringAsFixed(2),
-            _unidSigMinL,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidSigMinL = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'Δσs =',
-            _unidDeltaSigL
-                .converterDeMPa(res.deltaSigmaSLongMPa)
-                .toStringAsFixed(2),
-            _unidDeltaSigL,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidDeltaSigL = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'Δfsd.fad =',
-            _unidDeltaFsdL
-                .converterDeMPa(res.deltaFsdFadLongMPa)
-                .toStringAsFixed(0),
-            _unidDeltaFsdL,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidDeltaFsdL = v!),
-          ),
-          _linhaStatus('Verificação:', res.verificacaoLong),
-        ]),
-        _secao('Esforços solicitantes tangenciais', [
-          _linhaEntradaUnid<UnidadeForca>(
-            'V.max =',
-            _vMaxCtrl,
-            _unidVMax,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKN = _unidVMax.converterParaKN(_parse(_vMaxCtrl, 0.0));
-              setState(() {
-                _unidVMax = nova!;
-                _vMaxCtrl.text =
-                    _unidVMax.converterDeKN(valKN).toStringAsFixed(2);
-              });
-            },
-          ),
-          _linhaEntradaUnid<UnidadeForca>(
-            'V.min =',
-            _vMinCtrl,
-            _unidVMin,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKN = _unidVMin.converterParaKN(_parse(_vMinCtrl, 0.0));
-              setState(() {
-                _unidVMin = nova!;
-                _vMinCtrl.text =
-                    _unidVMin.converterDeKN(valKN).toStringAsFixed(2);
-              });
-            },
-          ),
-        ]),
-        _secao('Tensões nas armaduras transversais', [
-          _linhaCalcUnid<UnidadeForca>(
-            'Vc fad =',
-            _unidVcFad.converterDeKN(res.vcFadKN).toStringAsFixed(2),
-            _unidVcFad,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVcFad = v!),
-          ),
-          _linhaCalculada(
-            'θ corrigido =',
-            res.thetaCorrGraus.toStringAsFixed(2),
-            unidadeTexto: '°',
-          ),
-          _linhaCalcUnid<UnidadeForca>(
-            'Vsw.max =',
-            _unidVswMax.converterDeKN(res.vswMaxKN).toStringAsFixed(2),
-            _unidVswMax,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVswMax = v!),
-          ),
-          _linhaCalcUnid<UnidadeForca>(
-            'Vsw.min =',
-            _unidVswMin.converterDeKN(res.vswMinKN).toStringAsFixed(2),
-            _unidVswMin,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVswMin = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'σs.max =',
-            _unidSigMaxT
-                .converterDeMPa(res.sigmaSMaxTransMPa)
-                .toStringAsFixed(2),
-            _unidSigMaxT,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidSigMaxT = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'σs.min =',
-            _unidSigMinT
-                .converterDeMPa(res.sigmaSMinTransMPa)
-                .toStringAsFixed(2),
-            _unidSigMinT,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidSigMinT = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'Δσs =',
-            _unidDeltaSigT
-                .converterDeMPa(res.deltaSigmaSTransMPa)
-                .toStringAsFixed(2),
-            _unidDeltaSigT,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidDeltaSigT = v!),
-          ),
-          _linhaCalcUnid<UnidadeTensao>(
-            'Δfsd.fad =',
-            _unidDeltaFsdT
-                .converterDeMPa(res.deltaFsdFadTransMPa)
-                .toStringAsFixed(0),
-            _unidDeltaFsdT,
-            UnidadeTensao.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidDeltaFsdT = v!),
-          ),
-          _linhaStatus('Verificação:', res.verificacaoTrans),
-        ]),
-      ],
+            _secao('Esforços solicitantes normais', [
+              _linhaEntradaUnid<UnidadeMomento>(
+                'M.Max =',
+                _mMaxCtrl,
+                _unidMMax,
+                UnidadeMomento.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKNm =
+                      _unidMMax.converterParaKNm(_parse(_mMaxCtrl, 0.0));
+                  setState(() {
+                    _unidMMax = nova!;
+                    _mMaxCtrl.text =
+                        _unidMMax.converterDeKNm(valKNm).toStringAsFixed(2);
+                  });
+                },
+              ),
+              _linhaEntradaUnid<UnidadeMomento>(
+                'M.Min =',
+                _mMinCtrl,
+                _unidMMin,
+                UnidadeMomento.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKNm =
+                      _unidMMin.converterParaKNm(_parse(_mMinCtrl, 0.0));
+                  setState(() {
+                    _unidMMin = nova!;
+                    _mMinCtrl.text =
+                        _unidMMin.converterDeKNm(valKNm).toStringAsFixed(2);
+                  });
+                },
+              ),
+            ]),
+            _secao('Propriedades da seção', [
+              _linhaDropdown<bool>(
+                'Altura útil (d):',
+                ctrl.usarDEfetivoFadiga,
+                const [
+                  DropdownMenuItem(value: false, child: Text('d da seção')),
+                  DropdownMenuItem(value: true, child: Text('d efetivo')),
+                ],
+                (v) => ctrl.atualizarFadiga(novoUsarDEfetivo: v ?? true),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'd em uso =',
+                _unidDEmUso.converterDeCm(dAtivoCm).toStringAsFixed(2),
+                _unidDEmUso,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDEmUso = v!),
+              ),
+              _linhaEntrada('αe =', _alphaECtrl),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'x =',
+                _unidX.converterDeCm(res.x2Cm).toStringAsFixed(2),
+                _unidX,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidX = v!),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'z =',
+                _unidZ.converterDeCm(res.z2Cm).toStringAsFixed(2),
+                _unidZ,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidZ = v!),
+              ),
+              _linhaCalcUnid<UnidadeInercia>(
+                'I =',
+                _unidI.converterDeCm4(res.i2Cm4).toStringAsFixed(2),
+                _unidI,
+                UnidadeInercia.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidI = v!),
+              ),
+              _linhaCalculada('Classificação da seção:', res.classificacaoSecao),
+            ]),
+            _secao('Tensões normais nas armaduras longitudinais', [
+              _linhaCalcUnid<UnidadeTensao>(
+                'σs.max =',
+                _unidSigMaxL
+                    .converterDeMPa(res.sigmaSMaxLongMPa)
+                    .toStringAsFixed(2),
+                _unidSigMaxL,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidSigMaxL = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'σs.min =',
+                _unidSigMinL
+                    .converterDeMPa(res.sigmaSMinLongMPa)
+                    .toStringAsFixed(2),
+                _unidSigMinL,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidSigMinL = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'Δσs =',
+                _unidDeltaSigL
+                    .converterDeMPa(res.deltaSigmaSLongMPa)
+                    .toStringAsFixed(2),
+                _unidDeltaSigL,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDeltaSigL = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'Δfsd.fad =',
+                _unidDeltaFsdL
+                    .converterDeMPa(res.deltaFsdFadLongMPa)
+                    .toStringAsFixed(0),
+                _unidDeltaFsdL,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDeltaFsdL = v!),
+              ),
+              _linhaStatus('Verificação:', res.verificacaoLong),
+            ]),
+            _secao('Esforços solicitantes tangenciais', [
+              _linhaEntradaUnid<UnidadeForca>(
+                'V.max =',
+                _vMaxCtrl,
+                _unidVMax,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKN =
+                      _unidVMax.converterParaKN(_parse(_vMaxCtrl, 0.0));
+                  setState(() {
+                    _unidVMax = nova!;
+                    _vMaxCtrl.text =
+                        _unidVMax.converterDeKN(valKN).toStringAsFixed(2);
+                  });
+                },
+              ),
+              _linhaEntradaUnid<UnidadeForca>(
+                'V.min =',
+                _vMinCtrl,
+                _unidVMin,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKN =
+                      _unidVMin.converterParaKN(_parse(_vMinCtrl, 0.0));
+                  setState(() {
+                    _unidVMin = nova!;
+                    _vMinCtrl.text =
+                        _unidVMin.converterDeKN(valKN).toStringAsFixed(2);
+                  });
+                },
+              ),
+            ]),
+            _secao('Tensões nas armaduras transversais', [
+              _linhaCalcUnid<UnidadeForca>(
+                'Vc fad =',
+                _unidVcFad.converterDeKN(res.vcFadKN).toStringAsFixed(2),
+                _unidVcFad,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVcFad = v!),
+              ),
+              _linhaCalculada(
+                'θ corrigido =',
+                res.thetaCorrGraus.toStringAsFixed(2),
+                unidadeTexto: '°',
+              ),
+              _linhaCalcUnid<UnidadeForca>(
+                'Vsw.max =',
+                _unidVswMax.converterDeKN(res.vswMaxKN).toStringAsFixed(2),
+                _unidVswMax,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVswMax = v!),
+              ),
+              _linhaCalcUnid<UnidadeForca>(
+                'Vsw.min =',
+                _unidVswMin.converterDeKN(res.vswMinKN).toStringAsFixed(2),
+                _unidVswMin,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVswMin = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'σs.max =',
+                _unidSigMaxT
+                    .converterDeMPa(res.sigmaSMaxTransMPa)
+                    .toStringAsFixed(2),
+                _unidSigMaxT,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidSigMaxT = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'σs.min =',
+                _unidSigMinT
+                    .converterDeMPa(res.sigmaSMinTransMPa)
+                    .toStringAsFixed(2),
+                _unidSigMinT,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidSigMinT = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'Δσs =',
+                _unidDeltaSigT
+                    .converterDeMPa(res.deltaSigmaSTransMPa)
+                    .toStringAsFixed(2),
+                _unidDeltaSigT,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDeltaSigT = v!),
+              ),
+              _linhaCalcUnid<UnidadeTensao>(
+                'Δfsd.fad =',
+                _unidDeltaFsdT
+                    .converterDeMPa(res.deltaFsdFadTransMPa)
+                    .toStringAsFixed(0),
+                _unidDeltaFsdT,
+                UnidadeTensao.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDeltaFsdT = v!),
+              ),
+              _linhaStatus('Verificação:', res.verificacaoTrans),
+            ]),
+          ],
+        );
+      },
     );
   }
 
@@ -609,6 +639,30 @@ class _FadigaTabState extends State<FadigaTab>
               ),
             )
             .toList(),
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Widget _linhaDropdown<T>(
+    String rotulo,
+    T valor,
+    List<DropdownMenuItem<T>> itens,
+    ValueChanged<T?> onChanged,
+  ) {
+    return _linhaBase(
+      rotulo,
+      DropdownButtonFormField<T>(
+        key: ValueKey(valor),
+        initialValue: valor,
+        isDense: true,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          border: OutlineInputBorder(),
+        ),
+        items: itens,
         onChanged: onChanged,
       ),
     );

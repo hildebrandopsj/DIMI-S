@@ -1,5 +1,5 @@
 #define MyAppName "DIMIS"
-#define MyAppVersion "0.99.1"
+#define MyAppVersion "0.99.2"
 #define MyAppPublisher "Eng. Hildebrando Pereira dos Santos Junior"
 #define MyAppContact "engenharia@pereirasantos.eng.br"
 #define MyAppURL "https://github.com/hildebrandopsj/DIMI-S"

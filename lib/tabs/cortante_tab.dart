@@ -31,6 +31,7 @@ class _CortanteTabState extends State<CortanteTab>
   UnidadeComprimento _unidSMax = UnidadeComprimento.cm;
   UnidadeComprimento _unidSRamos = UnidadeComprimento.cm;
   UnidadeComprimento _unidAl = UnidadeComprimento.cm;
+  UnidadeComprimento _unidDEmUso = UnidadeComprimento.cm;
 
   @override
   bool get wantKeepAlive => true;
@@ -91,195 +92,225 @@ class _CortanteTabState extends State<CortanteTab>
     super.build(context);
 
     final ctrl = widget.controller;
-    final res = ctrl.cortante;
-    final bool travarTheta = ctrl.modeloCalculo == 1;
 
-    if (travarTheta && _thetaCtrl.text != '45') {
-      _thetaCtrl.text = '45';
-    }
+    return ListenableBuilder(
+      listenable: ctrl,
+      builder: (context, _) {
+        final res = ctrl.cortante;
+        final bool travarTheta = ctrl.modeloCalculo == 1;
 
-    final bool isViga = ctrl.tipoElemento == TipoElemento.viga;
-    final List<String> opcoesArmadura = isViga
-        ? const ['Estribos']
-        : const ['Estribos', 'Conectores'];
-    final String tipoArmaduraAtual = opcoesArmadura.contains(ctrl.tipoArmadura)
-        ? ctrl.tipoArmadura
-        : 'Estribos';
+        if (travarTheta && _thetaCtrl.text != '45') {
+          _thetaCtrl.text = '45';
+        }
 
-    if (ctrl.tipoArmadura != tipoArmaduraAtual) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        ctrl.atualizarCortante(novoTipoArmadura: tipoArmaduraAtual);
-      });
-    }
+        final bool isViga = ctrl.tipoElemento == TipoElemento.viga;
+        final List<String> opcoesArmadura = isViga
+            ? const ['Estribos']
+            : const ['Estribos', 'Conectores'];
+        final String tipoArmaduraAtual =
+            opcoesArmadura.contains(ctrl.tipoArmadura)
+                ? ctrl.tipoArmadura
+                : 'Estribos';
 
-    return ListView(
-      padding: const EdgeInsets.all(10),
-      children: [
-        _secao('Esforços solicitantes', [
-          _linhaEntradaUnid<UnidadeForca>(
-            'Vsd =',
-            _vsdCtrl,
-            _unidVsd,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKN = _unidVsd.converterParaKN(_parse(_vsdCtrl, 0.0));
-              setState(() {
-                _unidVsd = nova!;
-                _vsdCtrl.text =
-                    _unidVsd.converterDeKN(valKN).toStringAsFixed(2);
-              });
-            },
-          ),
-          _linhaEntradaUnid<UnidadeForca>(
-            'Ncp (+ Compr.) =',
-            _ncpCtrl,
-            _unidNcp,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (nova) {
-              final valKN = _unidNcp.converterParaKN(_parse(_ncpCtrl, 0.0));
-              setState(() {
-                _unidNcp = nova!;
-                _ncpCtrl.text =
-                    _unidNcp.converterDeKN(valKN).toStringAsFixed(2);
-              });
-            },
-          ),
-        ]),
-        _secao('Parâmetros das bielas', [
-          _linhaDropdown<int>(
-            'Modelo de Cálculo:',
-            ctrl.modeloCalculo,
-            const [
-              DropdownMenuItem(value: 1, child: Text('1')),
-              DropdownMenuItem(value: 2, child: Text('2')),
-            ],
-            (v) {
-              final modelo = v ?? 2;
-              if (modelo == 1) {
-                setState(() {
-                  _thetaCtrl.text = '45';
-                });
-                ctrl.atualizarCortante(
-                  novoModeloCalculo: modelo,
-                  novoTheta: 45.0,
-                );
-              } else {
-                setState(() {});
-                ctrl.atualizarCortante(novoModeloCalculo: modelo);
-              }
-            },
-          ),
-          _linhaDigitavelComSpinner(
-            travarTheta ? 'θ (fixo em 45°) =' : 'θ (30° a 45°) =',
-            _thetaCtrl,
-            30,
-            45,
-            enabled: !travarTheta,
-          ),
-          _linhaDigitavelComSpinner('α (45° a 90°) =', _alphaCtrl, 45, 90),
-          _linhaDropdown<bool>(
-            'Considerar Vc?',
-            ctrl.considerarVc,
-            const [
-              DropdownMenuItem(value: true, child: Text('Sim')),
-              DropdownMenuItem(value: false, child: Text('Não')),
-            ],
-            (v) => ctrl.atualizarCortante(novoConsiderarVc: v ?? true),
-          ),
-        ]),
-        _secao('Dispensa da armadura transversal', [
-          _linhaCalculada('VRd1 =', res.vrd1Text),
-          _linhaCalculada('Vsd / VRd1 =', res.vsdVrd1Text),
-          _linhaCalculada('Dispensa armadura?', res.dispensaText),
-        ]),
-        _secao('Verificações do concreto', [
-          _linhaCalcUnid<UnidadeForca>(
-            'VRd2 =',
-            _unidVrd2.converterDeKN(res.vrd2).toStringAsFixed(2),
-            _unidVrd2,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVrd2 = v!),
-          ),
-          _linhaCalculada(
-            'Vsd / VRd2 =',
-            '${res.vsdVrd2Percent.toStringAsFixed(2)} %',
-          ),
-          _linhaStatus('Condição da seção:', res.condicaoSecao),
-          _linhaCalcUnid<UnidadeForca>(
-            'Vc1 =',
-            _unidVc1.converterDeKN(res.vc1).toStringAsFixed(2),
-            _unidVc1,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVc1 = v!),
-          ),
-        ]),
-        _secao('Armaduras de equilíbrio geral', [
-          _linhaDropdown<String>(
-            'Tipo de armadura:',
-            tipoArmaduraAtual,
-            opcoesArmadura
-                .map((op) => DropdownMenuItem(value: op, child: Text(op)))
-                .toList(),
-            (v) => ctrl.atualizarCortante(novoTipoArmadura: v ?? 'Estribos'),
-            enabled: !isViga,
-          ),
-          _linhaCalculada('fywd =', '${res.fywdMPa.toStringAsFixed(0)} MPa'),
-          _linhaCalcUnid<UnidadeForca>(
-            'Vsw =',
-            _unidVsw.converterDeKN(res.vsw).toStringAsFixed(2),
-            _unidVsw,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVsw = v!),
-          ),
-          _linhaCalculada('Asw =', '${res.asw.toStringAsFixed(2)} (cm²)/m'),
-          _linhaCalculada(
-            'Asw.mín =',
-            '${res.aswMin.toStringAsFixed(2)} (cm²)/m',
-          ),
-          _linhaCalcUnid<UnidadeForca>(
-            'Vsd mín =',
-            _unidVsdMin.converterDeKN(res.vsdMin).toStringAsFixed(2),
-            _unidVsdMin,
-            UnidadeForca.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidVsdMin = v!),
-          ),
-        ]),
-        _secao('Espaçamentos máximos', [
-          _linhaCalcUnid<UnidadeComprimento>(
-            'Entre estribos:',
-            _unidSMax.converterDeCm(res.sMax).toStringAsFixed(2),
-            _unidSMax,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidSMax = v!),
-          ),
-          _linhaCalcUnid<UnidadeComprimento>(
-            'Entre ramos:',
-            _unidSRamos.converterDeCm(res.sRamosMax).toStringAsFixed(2),
-            _unidSRamos,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidSRamos = v!),
-          ),
-        ]),
-        _secao('Decalagem (al)', [
-          _linhaCalcUnid<UnidadeComprimento>(
-            'al =',
-            _unidAl.converterDeCm(res.al).toStringAsFixed(2),
-            _unidAl,
-            UnidadeComprimento.values,
-            (u) => u.rotulo,
-            (v) => setState(() => _unidAl = v!),
-          ),
-        ]),
-      ],
+        if (ctrl.tipoArmadura != tipoArmaduraAtual) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted) return;
+            ctrl.atualizarCortante(novoTipoArmadura: tipoArmaduraAtual);
+          });
+        }
+
+        final double dAtivoCm =
+            ctrl.usarDEfetivoCortante ? ctrl.dEfetivo : ctrl.d;
+
+        return ListView(
+          padding: const EdgeInsets.all(10),
+          children: [
+            _secao('Esforços solicitantes', [
+              _linhaEntradaUnid<UnidadeForca>(
+                'Vsd =',
+                _vsdCtrl,
+                _unidVsd,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKN =
+                      _unidVsd.converterParaKN(_parse(_vsdCtrl, 0.0));
+                  setState(() {
+                    _unidVsd = nova!;
+                    _vsdCtrl.text =
+                        _unidVsd.converterDeKN(valKN).toStringAsFixed(2);
+                  });
+                },
+              ),
+              _linhaEntradaUnid<UnidadeForca>(
+                'Ncp (+ Compr.) =',
+                _ncpCtrl,
+                _unidNcp,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (nova) {
+                  final valKN =
+                      _unidNcp.converterParaKN(_parse(_ncpCtrl, 0.0));
+                  setState(() {
+                    _unidNcp = nova!;
+                    _ncpCtrl.text =
+                        _unidNcp.converterDeKN(valKN).toStringAsFixed(2);
+                  });
+                },
+              ),
+            ]),
+            _secao('Parâmetros das bielas', [
+              _linhaDropdown<bool>(
+                'Altura útil (d):',
+                ctrl.usarDEfetivoCortante,
+                const [
+                  DropdownMenuItem(value: false, child: Text('d da seção')),
+                  DropdownMenuItem(value: true, child: Text('d efetivo')),
+                ],
+                (v) => ctrl.atualizarCortante(novoUsarDEfetivo: v ?? false),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'd em uso =',
+                _unidDEmUso.converterDeCm(dAtivoCm).toStringAsFixed(2),
+                _unidDEmUso,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidDEmUso = v!),
+              ),
+              _linhaDropdown<int>(
+                'Modelo de Cálculo:',
+                ctrl.modeloCalculo,
+                const [
+                  DropdownMenuItem(value: 1, child: Text('1')),
+                  DropdownMenuItem(value: 2, child: Text('2')),
+                ],
+                (v) {
+                  final modelo = v ?? 2;
+                  if (modelo == 1) {
+                    setState(() {
+                      _thetaCtrl.text = '45';
+                    });
+                    ctrl.atualizarCortante(
+                      novoModeloCalculo: modelo,
+                      novoTheta: 45.0,
+                    );
+                  } else {
+                    setState(() {});
+                    ctrl.atualizarCortante(novoModeloCalculo: modelo);
+                  }
+                },
+              ),
+              _linhaDigitavelComSpinner(
+                travarTheta ? 'θ (fixo em 45°) =' : 'θ (30° a 45°) =',
+                _thetaCtrl,
+                30,
+                45,
+                enabled: !travarTheta,
+              ),
+              _linhaDigitavelComSpinner('α (45° a 90°) =', _alphaCtrl, 45, 90),
+              _linhaDropdown<bool>(
+                'Considerar Vc?',
+                ctrl.considerarVc,
+                const [
+                  DropdownMenuItem(value: true, child: Text('Sim')),
+                  DropdownMenuItem(value: false, child: Text('Não')),
+                ],
+                (v) => ctrl.atualizarCortante(novoConsiderarVc: v ?? true),
+              ),
+            ]),
+            _secao('Dispensa da armadura transversal', [
+              _linhaCalculada('VRd1 =', res.vrd1Text),
+              _linhaCalculada('Vsd / VRd1 =', res.vsdVrd1Text),
+              _linhaCalculada('Dispensa armadura?', res.dispensaText),
+            ]),
+            _secao('Verificações do concreto', [
+              _linhaCalcUnid<UnidadeForca>(
+                'VRd2 =',
+                _unidVrd2.converterDeKN(res.vrd2).toStringAsFixed(2),
+                _unidVrd2,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVrd2 = v!),
+              ),
+              _linhaCalculada(
+                'Vsd / VRd2 =',
+                '${res.vsdVrd2Percent.toStringAsFixed(2)} %',
+              ),
+              _linhaStatus('Condição da seção:', res.condicaoSecao),
+              _linhaCalcUnid<UnidadeForca>(
+                'Vc1 =',
+                _unidVc1.converterDeKN(res.vc1).toStringAsFixed(2),
+                _unidVc1,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVc1 = v!),
+              ),
+            ]),
+            _secao('Armaduras de equilíbrio geral', [
+              _linhaDropdown<String>(
+                'Tipo de armadura:',
+                tipoArmaduraAtual,
+                opcoesArmadura
+                    .map((op) => DropdownMenuItem(value: op, child: Text(op)))
+                    .toList(),
+                (v) =>
+                    ctrl.atualizarCortante(novoTipoArmadura: v ?? 'Estribos'),
+                enabled: !isViga,
+              ),
+              _linhaCalculada('fywd =', '${res.fywdMPa.toStringAsFixed(0)} MPa'),
+              _linhaCalcUnid<UnidadeForca>(
+                'Vsw =',
+                _unidVsw.converterDeKN(res.vsw).toStringAsFixed(2),
+                _unidVsw,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVsw = v!),
+              ),
+              _linhaCalculada('Asw =', '${res.asw.toStringAsFixed(2)} (cm²)/m'),
+              _linhaCalculada(
+                'Asw.mín =',
+                '${res.aswMin.toStringAsFixed(2)} (cm²)/m',
+              ),
+              _linhaCalcUnid<UnidadeForca>(
+                'Vsd mín =',
+                _unidVsdMin.converterDeKN(res.vsdMin).toStringAsFixed(2),
+                _unidVsdMin,
+                UnidadeForca.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidVsdMin = v!),
+              ),
+            ]),
+            _secao('Espaçamentos máximos', [
+              _linhaCalcUnid<UnidadeComprimento>(
+                'Entre estribos:',
+                _unidSMax.converterDeCm(res.sMax).toStringAsFixed(2),
+                _unidSMax,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidSMax = v!),
+              ),
+              _linhaCalcUnid<UnidadeComprimento>(
+                'Entre ramos:',
+                _unidSRamos.converterDeCm(res.sRamosMax).toStringAsFixed(2),
+                _unidSRamos,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidSRamos = v!),
+              ),
+            ]),
+            _secao('Decalagem (al)', [
+              _linhaCalcUnid<UnidadeComprimento>(
+                'al =',
+                _unidAl.converterDeCm(res.al).toStringAsFixed(2),
+                _unidAl,
+                UnidadeComprimento.values,
+                (u) => u.rotulo,
+                (v) => setState(() => _unidAl = v!),
+              ),
+            ]),
+          ],
+        );
+      },
     );
   }
 
@@ -372,7 +403,8 @@ class _CortanteTabState extends State<CortanteTab>
             children: [
               IconButton(
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 26, height: 20),
+                constraints:
+                    const BoxConstraints.tightFor(width: 26, height: 20),
                 icon: const Icon(Icons.arrow_drop_up, size: 18),
                 onPressed: enabled
                     ? () {
@@ -388,7 +420,8 @@ class _CortanteTabState extends State<CortanteTab>
               ),
               IconButton(
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(width: 26, height: 20),
+                constraints:
+                    const BoxConstraints.tightFor(width: 26, height: 20),
                 icon: const Icon(Icons.arrow_drop_down, size: 18),
                 onPressed: enabled
                     ? () {

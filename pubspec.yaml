@@ -2,7 +2,7 @@ name: dimis
 description: "Programa de dimensionamento de seções de concreto armado"
 publish_to: 'none'
 
-version: 0.99.1+2
+version: 0.99.2+3
 
 environment:
   sdk: ^3.12.2
@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  file_picker: ^8.0.0
 
   cupertino_icons: ^1.0.8
   window_manager: ^0.5.2
